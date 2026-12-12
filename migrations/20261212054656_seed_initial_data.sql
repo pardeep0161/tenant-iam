@@ -33,7 +33,7 @@ INSERT INTO role_permissions (role_id, permission_id) VALUES
 
 -- Password for both users: "Password123!"
 INSERT INTO users (id, email, full_name, password_hash) VALUES
-    ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'alice@acme.com', 'Alice Admin', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
+    ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'alice@acme.com', 'Alice Admin', '$2a$10$hz9usZkB6sdRJAcC8iBjo.ev/K2Cnkvrl.AswBw4quFnpo..b76s6'),
     ('cccccccc-cccc-cccc-cccc-ccccccccccc2', 'bob@globex.com', 'Bob Builder', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy');
 
 INSERT INTO tenant_memberships (tenant_id, user_id, status) VALUES
