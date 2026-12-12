@@ -1,0 +1,15 @@
+# Binaries & test coverage
+bin/
+*.exe
+*.test
+*.out
+coverage.html
+
+# Environment secrets
+.env
+
+# IDE / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
