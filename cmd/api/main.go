@@ -32,13 +32,20 @@ func main() {
 	// Repositories
 	authRepo := repository.NewAuthRepository(db)
 	auditRepo := repository.NewAuditRepository(db)
+	userRepo := repository.NewUserRepository(db)
+	rbacRepo := repository.NewRBACRepository(db)
 
 	// Services
 	authSvc := service.NewAuthService(authRepo, auditRepo, tokenMgr, permCache)
+	userSvc := service.NewUserService(userRepo, auditRepo, permCache)
+	rbacSvc := service.NewRBACService(rbacRepo, auditRepo, permCache)
 
 	// Middlewares & Handlers
 	authMW := middleware.NewAuthMiddleware(tokenMgr, authRepo, permCache)
 	authHandler := handler.NewAuthHandler(authSvc)
+	userHandler := handler.NewUserHandler(userSvc)
+	rbacHandler := handler.NewRBACHandler(rbacSvc)
+	auditHandler := handler.NewAuditHandler(auditRepo)
 
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)
@@ -67,6 +74,23 @@ func main() {
 			r.Use(authMW.Authenticate)
 			r.Post("/auth/logout", authHandler.Logout)
 			r.Get("/auth/me", authHandler.Me)
+
+			// Tenant-scoped User Management
+			r.With(authMW.RequirePermission("user:read")).Get("/users", userHandler.List)
+			r.With(authMW.RequirePermission("user:read")).Get("/users/{id}", userHandler.Get)
+			r.With(authMW.RequirePermission("user:create")).Post("/users", userHandler.Create)
+			r.With(authMW.RequirePermission("user:update")).Patch("/users/{id}", userHandler.Update)
+			r.With(authMW.RequirePermission("user:delete")).Delete("/users/{id}", userHandler.Delete)
+
+			// RBAC Permissions & Roles
+			r.With(authMW.RequirePermission("role:read")).Get("/permissions", rbacHandler.ListPermissions)
+			r.With(authMW.RequirePermission("role:read")).Get("/roles", rbacHandler.ListRoles)
+			r.With(authMW.RequirePermission("role:create")).Post("/roles", rbacHandler.CreateRole)
+			r.With(authMW.RequirePermission("role:assign")).Post("/users/{id}/roles/{roleId}", rbacHandler.AssignRole)
+			r.With(authMW.RequirePermission("role:assign")).Delete("/users/{id}/roles/{roleId}", rbacHandler.RevokeRole)
+
+			// Tenant-scoped Audit Logs
+			r.With(authMW.RequirePermission("audit:read")).Get("/audit-logs", auditHandler.List)
 		})
 	})
 

@@ -45,3 +45,16 @@ func (r *AuditRepository) Log(
 
 	return r.db.WithContext(ctx).Create(&entry).Error
 }
+
+// ListByTenant returns paginated audit logs strictly scoped to tenantID.
+func (r *AuditRepository) ListByTenant(ctx context.Context, tenantID uuid.UUID, limit, offset int) ([]domain.AuditLog, int64, error) {
+	var total int64
+	base := r.db.WithContext(ctx).Model(&domain.AuditLog{}).Where("tenant_id = ?", tenantID)
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var logs []domain.AuditLog
+	err := base.Order("created_at DESC").Limit(limit).Offset(offset).Find(&logs).Error
+	return logs, total, err
+}
