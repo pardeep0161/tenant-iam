@@ -1,0 +1,233 @@
+openapi: 3.0.3
+info:
+  title: Multi-Tenant IAM Service API
+  version: 1.0.0
+  description: Multi-tenant Identity & Access Management API with strict tenant isolation, RBAC, and JWT refresh rotation.
+servers:
+  - url: http://localhost:8080
+    description: Local / Docker Compose server
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    LoginRequest:
+      type: object
+      required: [tenant_code, email, password]
+      properties:
+        tenant_code: { type: string, example: acme }
+        email: { type: string, format: email, example: alice@acme.com }
+        password: { type: string, example: Password123! }
+    TokenResponse:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer, example: 900 }
+    CreateUserRequest:
+      type: object
+      required: [email, full_name, password]
+      properties:
+        email: { type: string, format: email, example: charlie@acme.com }
+        full_name: { type: string, example: Charlie Brown }
+        password: { type: string, minLength: 8, example: Password123! }
+    UpdateUserRequest:
+      type: object
+      properties:
+        full_name: { type: string, example: Charlie Updated }
+        status: { type: string, enum: [active, inactive] }
+    CreateRoleRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: auditor }
+        description: { type: string, example: Read-only tenant auditor }
+        permissions:
+          type: array
+          items: { type: string }
+          example: ["user:read", "audit:read"]
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200": { description: Service healthy }
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate user within a tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Token pair issued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenResponse" }
+        "401": { description: Invalid credentials }
+        "403": { description: Tenant or membership suspended }
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate refresh token for new access + refresh tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { description: New token pair issued }
+        "401": { description: Invalid, expired, or replayed refresh token }
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke active refresh token
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { description: Logged out }
+  /api/v1/auth/me:
+    get:
+      summary: Get current user, tenant, roles, and effective permissions
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Authenticated session profile }
+  /api/v1/users:
+    get:
+      summary: List users in current tenant (requires user:read)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200": { description: Paginated tenant users }
+    post:
+      summary: Create or attach user to current tenant (requires user:create)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateUserRequest" }
+      responses:
+        "201": { description: User created }
+        "409": { description: User already exists in tenant }
+  /api/v1/users/{id}:
+    get:
+      summary: Get tenant user by ID (requires user:read; 404 if cross-tenant)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: User details }
+        "404": { description: User not found in current tenant }
+    patch:
+      summary: Update tenant user profile or status (requires user:update)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserRequest" }
+      responses:
+        "200": { description: User updated }
+    delete:
+      summary: Soft-delete user membership in current tenant (requires user:delete)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Membership soft-deleted }
+  /api/v1/permissions:
+    get:
+      summary: List global permission catalog (requires role:read)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Permissions list }
+  /api/v1/roles:
+    get:
+      summary: List tenant roles with permissions (requires role:read)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Tenant roles }
+    post:
+      summary: Create custom role in current tenant (requires role:create)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRoleRequest" }
+      responses:
+        "201": { description: Role created }
+  /api/v1/users/{id}/roles/{roleId}:
+    post:
+      summary: Assign role to user in current tenant (requires role:assign)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: roleId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Role assigned }
+    delete:
+      summary: Revoke role from user in current tenant (requires role:assign)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: roleId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Role revoked }
+  /api/v1/audit-logs:
+    get:
+      summary: List paginated audit logs for current tenant (requires audit:read)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20 }
+        - in: query
+          name: offset
+          schema: { type: integer, default: 0 }
+      responses:
+        "200": { description: Paginated audit logs }
